@@ -399,18 +399,17 @@ export class CartoonFace {
     const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, envMapIntensity: 0.4 });
     const black = new THREE.MeshStandardMaterial({ color: 0x14100c, roughness: 0.25, envMapIntensity: 0.6 });
     const place = (obj, x, y, off) => { const s = surfaceAt(x, y); obj.position.copy(s.p).addScaledVector(s.n, off); obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.n); };
-    const makeEye = x => {
-      const g = new THREE.Group(); place(g, x, FACE.eyeY, 0.03);
-      const w = new THREE.Mesh(new THREE.SphereGeometry(0.12, 32, 20), white); w.scale.set(1, 0.9, 0.6); g.add(w);
+    const makeEye = x => {   // understated glossy eyes (no googly whites)
+      const g = new THREE.Group(); place(g, x * 0.92, FACE.eyeY, 0.012);
       const pupil = new THREE.Group();
-      const pm = new THREE.Mesh(new THREE.SphereGeometry(0.056, 24, 16), black); pm.scale.set(1, 1.05, 0.5); pupil.add(pm);
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 8), white); hl.position.set(0.025, 0.03, 0.035); pupil.add(hl);
-      pupil.position.z = 0.08; g.add(pupil); face.add(g); return { g, pupil };
+      const pm = new THREE.Mesh(new THREE.SphereGeometry(0.068, 32, 20), black); pm.scale.set(0.9, 1.08, 0.42); pupil.add(pm);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); hl.position.set(0.022, 0.03, 0.026); pupil.add(hl);
+      g.add(pupil); face.add(g); return { g, pupil };
     };
     this.eyeL = makeEye(-FACE.eyeX); this.eyeR = makeEye(FACE.eyeX);
     this.mouth = new THREE.Group(); place(this.mouth, 0, FACE.mouthY, 0.0);
     this.mouth.userData.y0 = this.mouth.position.y;
-    this.mouthInner = new THREE.Mesh(new THREE.SphereGeometry(0.16, 32, 20), new THREE.MeshStandardMaterial({ color: 0x3b0f0f, roughness: 0.6 }));
+    this.mouthInner = new THREE.Mesh(new THREE.SphereGeometry(0.13, 32, 20), new THREE.MeshStandardMaterial({ color: 0x2a0d0b, roughness: 0.6 }));
     this.mouth.add(this.mouthInner);
     this.tongue = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 12), new THREE.MeshStandardMaterial({ color: 0xe0606a, roughness: 0.5 }));
     this.tongue.position.set(0, -0.1, 0.09); this.tongue.scale.set(1, 0.6, 1); this.mouthInner.add(this.tongue);
@@ -420,12 +419,12 @@ export class CartoonFace {
     this.eyeL.g.scale.y = Math.max(0.07, 1 - c.blinkL);
     this.eyeR.g.scale.y = Math.max(0.07, 1 - c.blinkR);
     for (const e of [this.eyeL, this.eyeR]) {
-      e.pupil.position.x = THREE.MathUtils.clamp(c.gx, -1, 1) * 0.05;
-      e.pupil.position.y = THREE.MathUtils.clamp(c.gy, -1, 1) * 0.04;
+      e.pupil.position.x = THREE.MathUtils.clamp(c.gx, -1, 1) * 0.02;
+      e.pupil.position.y = THREE.MathUtils.clamp(c.gy, -1, 1) * 0.015;
     }
-    this.mouthInner.scale.set(0.8 + c.smile * 0.5 - c.pucker * 0.4 + c.jaw * 0.1, 0.1 + c.jaw * 0.85, 0.3);
+    this.mouthInner.scale.set(0.75 + c.smile * 0.35 - c.pucker * 0.35 + c.jaw * 0.05, 0.06 + c.jaw * 0.7, 0.25);
     this.mouth.position.y = this.mouth.userData.y0 + c.smile * 0.02 - c.jaw * 0.07;
-    this.tongue.visible = c.jaw > 0.18;
+    this.tongue.visible = c.jaw > 0.3;
   }
 }
 

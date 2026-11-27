@@ -13,12 +13,12 @@ const EVENT_TYPES = [
   { id: 'member', name: 'YouTube membership', amount: 'months' },
 ];
 const ACTIONS = [
-  { id: 'outfit', name: '🎲 Random full outfit' },
-  { id: 'item', name: '🎲 Random item (any slot)' },
-  { id: 'slot', name: '🎲 Random item in a slot…' },
-  { id: 'preset', name: '⭐ One of my saved outfits…' },
-  { id: 'viewer', name: '💬 Viewer picks it in their message' },
-  { id: 'none', name: 'Don\'t change outfit (reaction only)' },
+  { id: 'outfit', name: 'Random full outfit' },
+  { id: 'item', name: 'Random item' },
+  { id: 'slot', name: 'Random item in slot…' },
+  { id: 'preset', name: 'Saved outfit…' },
+  { id: 'viewer', name: 'Viewer picks (from message)' },
+  { id: 'none', name: 'No outfit change' },
 ];
 const REACTIONS = [['none', 'No reaction'], ['hop', 'Hop'], ['spin', 'Spin'], ['steam', 'Steam'], ['party', 'Hop + spin + steam']];
 
@@ -63,9 +63,10 @@ const css = `
 #alertBanner.show { opacity: 1; transform: translate(-50%, 0); }
 `;
 
-export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, store, openButton, builtins = [] }) {
-  const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
-  const panel = document.createElement('div'); panel.id = 'alerts'; panel.className = 'panel hidden'; document.body.appendChild(panel);
+export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, store, openButton, builtins = [], mount = null, onState = null }) {
+  let panel = mount;
+  if (!panel) { const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
+    panel = document.createElement('div'); panel.id = 'alerts'; panel.className = 'panel hidden'; document.body.appendChild(panel); }
   const banner = document.createElement('div'); banner.id = 'alertBanner'; document.body.appendChild(banner);
 
   let token = store.get('sl.token', '');
@@ -126,7 +127,7 @@ export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, st
   }
   function apply(job) {
     if (job.rule.react && job.rule.react !== 'none') react(job.rule.react);
-    showBanner(headline(job.ev), job.plan ? '🥔 Tater is now wearing ' + job.plan.label : '');
+    showBanner(headline(job.ev), job.plan ? 'Now wearing: ' + job.plan.label : '');
     if (!job.plan) return;
     const secs = Math.max(0, +job.rule.secs || 0);
     if (secs === 0) { setOutfit(job.plan.outfit); if (!active) base = null; else base = getOutfit(); return; }   // keep it: becomes your new normal
@@ -205,7 +206,8 @@ export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, st
     const el = panel.querySelector('#slStatus'); if (!el) return;
     const left = active ? Math.max(0, Math.round((until - Date.now()) / 1000)) : 0;
     el.innerHTML = `<span class="dot ${state}"></span>${esc(msg || { on: 'Connected to Streamlabs ✔', wait: 'Connecting…', err: 'Problem connecting', off: 'Not connected' }[state])}${left ? ` · alert outfit for ${left}s more` : ''}`;
-    if (openButton) openButton.textContent = state === 'on' ? '📡 Stream alerts (on)' : '📡 Stream alerts';
+    if (openButton) openButton.textContent = state === 'on' ? 'Stream alerts (on)' : 'Stream alerts';
+    if (onState) onState(state);
   }
   function ruleArgHtml(r, i) {
     if (r.action === 'slot') return `<select data-i="${i}" data-k="arg">${SLOTS.map(s => `<option value="${s.id}" ${r.arg === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
@@ -214,40 +216,37 @@ export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, st
   }
   function render() {
     panel.innerHTML = `
-      <h2>📡 Stream alerts <button class="x" title="Close (A)">×</button></h2>
-      <div class="help">When someone subs, tips, cheers or raids, Streamlabs tells TaterCam and the tater changes clothes on stream.</div>
-      <div class="sec">1 · Connect Streamlabs</div>
-      <div class="help">Streamlabs dashboard → <b>Settings → API Tokens → Your Socket API Token</b> → copy and paste it here. Keep it secret (hide this panel with <kbd>H</kbd> before going live).</div>
-      <div class="r" style="display:flex;gap:6px;margin-top:6px"><input id="slTok" type="password" placeholder="Socket API token" value="${esc(token)}" style="flex:1">
-        <button class="btn" id="slConn">${state === 'on' || state === 'wait' ? 'Disconnect' : 'Connect'}</button></div>
-      <div id="slStatus" style="margin-top:6px"></div>
-      <label class="chk"><input type="checkbox" id="slAuto" ${opts.auto ? 'checked' : ''}> Connect automatically when TaterCam opens</label>
-      <div class="sec">2 · What each alert does</div>
-      <div class="help">The rule with the biggest minimum that the alert reaches wins. Time = how long before your own outfit comes back (0 = keep it).</div>
-      <div id="slRules" style="margin-top:6px">${rules.map((r, i) => {
+      ${mount ? '' : '<h2>Stream alerts <button class="x" title="Close (A)">×</button></h2>'}
+      <h3>Streamlabs</h3>
+      <p class="muted" style="margin:0 0 8px">Subs, tips, bits and raids change the tater's outfit live. In Streamlabs go to <b>Settings → API Tokens</b> and copy <b>Your Socket API Token</b>.</p>
+      <div class="row"><input id="slTok" type="password" placeholder="Socket API token" value="${esc(token)}"><button class="btn primary" id="slConn" style="flex:0 0 auto">${state === 'on' || state === 'wait' ? 'Disconnect' : 'Connect'}</button></div>
+      <div id="slStatus" class="muted" style="margin-top:8px"></div>
+      <label class="chk"><input type="checkbox" id="slAuto" ${opts.auto ? 'checked' : ''}> Connect when TaterCam opens</label>
+      <h3>Rules</h3>
+      <p class="muted" style="margin:0 0 8px">The rule with the highest minimum the alert reaches wins. Time is how long until your own outfit returns (0 keeps it).</p>
+      <div id="slRules">${rules.map((r, i) => {
         const et = EVENT_TYPES.find(e => e.id === r.type) || EVENT_TYPES[0];
         return `<div class="rule">
           <div class="r"><select data-i="${i}" data-k="type">${EVENT_TYPES.map(e => `<option value="${e.id}" ${e.id === r.type ? 'selected' : ''}>${e.name}</option>`).join('')}</select>
-            ${et.amount ? `<span class="help">min</span><input type="number" min="0" step="any" data-i="${i}" data-k="min" value="${+r.min || 0}" style="width:64px;flex:0 0 64px" title="Minimum ${et.amount}">` : ''}</div>
+            ${et.amount ? `<span class="muted">min</span><input type="number" min="0" step="any" data-i="${i}" data-k="min" value="${+r.min || 0}" style="width:68px;flex:0 0 68px" title="Minimum ${et.amount}">` : ''}</div>
           <div class="r"><select data-i="${i}" data-k="action">${ACTIONS.map(a => `<option value="${a.id}" ${a.id === r.action ? 'selected' : ''}>${a.name}</option>`).join('')}</select>${ruleArgHtml(r, i)}</div>
           <div class="r"><select data-i="${i}" data-k="react">${REACTIONS.map(([v, n]) => `<option value="${v}" ${v === r.react ? 'selected' : ''}>${n}</option>`).join('')}</select>
-            <span class="help">for</span><input type="number" min="0" data-i="${i}" data-k="secs" value="${+r.secs || 0}" style="width:56px;flex:0 0 56px"><span class="help">sec</span>
-            <button class="btn ghost small" data-test="${i}">Test</button><button class="btn ghost small" data-del="${i}" title="Delete rule">🗑</button></div>
+            <input type="number" min="0" data-i="${i}" data-k="secs" value="${+r.secs || 0}" style="width:60px;flex:0 0 60px" title="Seconds"><span class="muted">s</span>
+            <button class="btn small" data-test="${i}">Test</button><button class="btn small" data-del="${i}" title="Delete rule">✕</button></div>
         </div>`; }).join('')}</div>
-      <div style="display:flex;gap:6px"><button class="btn ghost" id="slAdd">+ Add rule</button><button class="btn ghost" id="slReset">Reset to defaults</button></div>
-      <div class="sec">3 · Saved outfits</div>
-      <div class="help">Dress the tater in the Wardrobe, then save it here. Rules set to “One of my saved outfits” use these.</div>
-      <div style="display:flex;gap:6px;margin-top:6px"><input id="slPName" type="text" placeholder="Name, e.g. Full Tarkov" style="flex:1"><button class="btn" id="slPSave">Save current</button></div>
-      <div style="margin-top:6px">${presets.map((p, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0">
-        <span>⭐ ${esc(p.name)} <span class="help">(${Object.values(p.outfit).filter(v => v !== 'none').length} items)</span></span>
-        <span><button class="btn ghost small" data-pwear="${i}">Wear</button> <button class="btn ghost small" data-pdel="${i}">🗑</button></span></div>`).join('') || '<span class="help">None yet.</span>'}</div>
-      <div class="sec">4 · Options</div>
+      <div class="row"><button class="btn" id="slAdd">Add rule</button><button class="btn" id="slReset">Reset</button></div>
+      <h3>Saved outfits</h3>
+      <p class="muted" style="margin:0 0 8px">Dress the tater in the Wardrobe, then save it for rules set to “One of my saved outfits”.</p>
+      <div class="row"><input id="slPName" type="text" placeholder="Name, e.g. Full Tarkov"><button class="btn" id="slPSave" style="flex:0 0 auto">Save current</button></div>
+      <div style="margin-top:8px">${presets.map((p, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0;font-size:13px">
+        <span>${esc(p.name)} <span class="muted">· ${Object.values(p.outfit).filter(v => v !== 'none').length} items</span></span>
+        <span><button class="btn small" data-pwear="${i}">Wear</button> <button class="btn small" data-pdel="${i}">✕</button></span></div>`).join('') || '<span class="muted">None yet.</span>'}</div>
+      <h3>Options</h3>
       <label class="chk"><input type="checkbox" id="slBanner" ${opts.banner ? 'checked' : ''}> Show a thank-you banner on stream</label>
-      <label class="chk"><input type="checkbox" id="slRevert" ${opts.revert ? 'checked' : ''}> Put my outfit back when alerts finish</label>
-      <div style="display:flex;gap:6px;margin:6px 0"><button class="btn ghost" id="slSkip">Stop alerts &amp; restore outfit</button></div>
-      <div class="sec">Recent alerts</div>
-      <div class="log"></div>
-      <div class="help" style="margin-top:6px">Tip for viewers: with “Viewer picks it”, a tip message like <i>“cowboy hat!”</i> or <i>“give him the viking helmet”</i> puts that item on.</div>`;
+      <label class="chk"><input type="checkbox" id="slRevert" ${opts.revert ? 'checked' : ''}> Restore my outfit when alerts finish</label>
+      <button class="btn" id="slSkip">Stop alerts &amp; restore outfit</button>
+      <h3>Recent alerts</h3>
+      <div class="log"></div>`;
     renderStatus(); panel.querySelector('.log').innerHTML = logLines.map(esc).join('<br>') || 'Nothing yet.';
   }
   panel.addEventListener('change', e => {
@@ -274,11 +273,11 @@ export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, st
     else if (t.dataset.del !== undefined) { rules.splice(+t.dataset.del, 1); saveRules(); render(); }
     else if (t.dataset.test !== undefined) {
       const r = rules[+t.dataset.test], names = ['MulletMan', 'BurntBurrito', 'SpudLord99', 'HashBrownHank', 'TotTheMighty'];
-      const samples = ['cowboy hat please', 'put the viking helmet on him', 'give him a mullet', 'fishbowl!!', 'miner helmet lol', 'aviators'];
+      const samples = ['boonie hat please', 'put the miner helmet on him', 'give him a mullet', 'fishbowl!!', 'santa hat lol', 'aviators'];
       handle({ type: r.type, name: rand(names), amount: Math.max(+r.min || 0, r.type === 'bits' ? 100 : 1), display: '$' + Math.max(+r.min || 0, 1).toFixed(2), message: rand(samples) }, true);
     }
   });
-  function toggle(show) { panel.classList.toggle('hidden', show === undefined ? !panel.classList.contains('hidden') : !show); if (!panel.classList.contains('hidden')) render(); }
+  function toggle(show) { if (mount) return; panel.classList.toggle('hidden', show === undefined ? !panel.classList.contains('hidden') : !show); if (!panel.classList.contains('hidden')) render(); }
   render();
   if (openButton) openButton.addEventListener('click', () => toggle());
   if (token && opts.auto) connect();

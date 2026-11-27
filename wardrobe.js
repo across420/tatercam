@@ -1679,7 +1679,7 @@ function meshCenter(o) { const b = new THREE.Box3().setFromObject(o); return b.g
 // fit: { keep(mesh), rot:[x,y,z], width|length|height, yScale, top|centerY|bottom, front|back|centerZ, x, recolor(mat, mesh) }
 function glbItem(id, name, file, fit, extra) {
   return { id, name, build() {
-    const g = new THREE.Group(), pivot = new THREE.Group(); g.add(pivot);
+    const g = new THREE.Group(), pivot = new THREE.Group(); g.add(pivot); g.userData.onModelReady = [];
     let ready = false, onReady = [], innerRef = null;
     loadGLB(file).then(src => {
       const model = src.clone(true); model.updateMatrixWorld(true);
@@ -1710,7 +1710,7 @@ function glbItem(id, name, file, fit, extra) {
       inner.position.add(off);
       if (fit.rotX) { inner.rotation.x += fit.rotX; }
       if (fit.conform !== undefined) conformSoft(inner, fit.conform, g);
-      ready = true; innerRef = inner; onReady.forEach(f => f(inner));
+      ready = true; innerRef = inner; onReady.forEach(f => f(inner)); (g.userData.onModelReady || []).forEach(f => f());
     }).catch(e => console.error('Could not load model', file, e));
     const ex = extra ? extra(g, pivot, f => ready ? f(innerRef) : onReady.push(f)) : null;
     return { obj: g, update: ex && ex.update ? ex.update : () => {} };
@@ -1976,8 +1976,13 @@ const SANTA = [
   } },
 ];
 // one-click full looks shown at the top of the wardrobe
+const NOLOOK = { hair: 'none', head: 'none', beard: 'none', stache: 'none', eyes: 'none', face: 'none', ears: 'none', neck: 'none', body: 'none', belt: 'none', kit: 'none', back: 'none', pack: 'none' };
 export const OUTFITS = [
-  { name: '🎅 Santa Claus', outfit: { hair: 'none', head: 'santahat', beard: 'santabeard', stache: 'santastache', eyes: 'santaspecs', body: 'santacoat', pack: 'santasack', face: 'none', ears: 'none', neck: 'none', belt: 'none', kit: 'none', back: 'none' } },
+  { name: 'PMC Operator', outfit: { ...NOLOOK, head: 'm_crewcap', ears: 'm_comtac', eyes: 'm_shades', body: 'slick', kit: 'k_full', back: 'm_m4', beard: 'fullbeard' } },
+  { name: 'Russian Assault', outfit: { ...NOLOOK, head: 'altyn', ears: 'sordin', body: 'gzhel', back: 'm_akm', kit: 'k_ifak_nades', face: 'm_skimask' } },
+  { name: 'Scav', outfit: { ...NOLOOK, head: 'm_crewcap', body: 'chestrig', back: 'm_sawedoff', pack: 'pilgrim', beard: 'blackbeard' } },
+  { name: 'Recon', outfit: { ...NOLOOK, head: 'm_boonie', eyes: 'aviators', body: 'jpc', back: 'm_mp5', pack: 'm_backpack', stache: 'chevron' } },
+  { name: 'Santa Claus', outfit: { ...NOLOOK, head: 'santahat', beard: 'santabeard', stache: 'santastache', eyes: 'santaspecs', body: 'santacoat', pack: 'santasack' } },
 ];
 
 const ITEMS_RAW = [
@@ -1995,9 +2000,47 @@ const SANTA_RIGID = new Set(['santahat', 'santaspecs']);   // kit/pack/guns are 
 const NO_CONFORM = new Set(['fishbowl']);
 const PACK_IDS = new Set(['pilgrim', 'blackjack', 'trizip', 'scav', 'radio']);
 for (const it of ITEMS_RAW) if (it.slot === 'back' && PACK_IDS.has(it.id)) it.slot = 'pack';
-export const ITEMS = ITEMS_RAW.map(it => ({ ...it, build() {
-  const b = it.build(); finishModel(b.obj);
-  if (SOFT_SLOTS.has(it.slot) && !NO_CONFORM.has(it.id) && !SANTA_RIGID.has(it.id) && !it.id.startsWith('m_') && !it.id.startsWith('k_')) conformSoft(b.obj, 0.01);
-  return b;
-} }));
+// The curated catalogue: only pieces that look right and fit, with clean names, in display order.
+const CATALOG = {
+  head: [['m_crewcap', 'Worn Crew Cap'], ['blackcap', 'Black Cap (custom logo)'], ['m_beanie', 'Striped Beanie'], ['m_boonie', 'Boonie Hat'], ['m_fedora', 'Panama Fedora'],
+    ['m_pilot', 'Leather Pilot Cap'], ['m_miner', 'Miner Helmet'], ['killa', 'Maska Helmet + Shield'],
+    ['altyn', 'Altyn Assault Helmet'], ['fishbowl', 'Fishbowl Helmet'], ['santahat', 'Santa Hat']],
+  eyes: [['m_shades', 'Black Sunglasses'], ['aviators', 'Aviators'], ['santaspecs', 'Round Spectacles'], ['nvg', 'Night Vision (G)']],
+  face: [['m_skimask', 'Ski Mask'], ['gasmask', 'Gas Mask']],
+  ears: [['m_comtac', 'ComTac Headset'], ['comtac4', 'ComTac IV (Coyote)'], ['sordin', 'MSA Sordin'], ['m_headphone', 'Studio Headphones']],
+  hair: [['mullet', 'Mullet'], ['blackmullet', 'Black Mullet']],
+  beard: [['hutch', 'The Hutch'], ['fullbeard', 'Full Beard'], ['blackbeard', 'Black Beard'], ['lumberjack', 'Ginger Beard'], ['goatee', 'Goatee'], ['santabeard', 'Santa Beard']],
+  stache: [['handlebar', 'Handlebar'], ['chevron', 'Chevron'], ['santastache', 'Santa Mustache']],
+  neck: [['dogtags', 'Dog Tags'], ['chain', 'Gold Chain']],
+  body: [['platecarrier', 'Plate Carrier'], ['jpc', 'JPC Carrier (Multicam)'],
+    ['slick', 'Slick Carrier (Black)'], ['slicktan', 'Slick Carrier (Tan)'], ['chestrig', 'AK Chest Rig'], ['gzhel', 'Gzhel-K Armor'], ['thor', 'Thor Heavy Armor'], ['santacoat', 'Santa Suit']],
+  kit: [['k_full', 'Full Kit'], ['k_ifak_nades', 'IFAK + Grenades'], ['k_knife', 'Knife on Chest'], ['k_makarov', 'Pistol on Hip']],
+  back: [['m_akm', 'AKM'], ['m_m4', 'M4'], ['m_mp5', 'MP5'], ['m_dbarrel', 'Double Barrel'], ['m_sawedoff', 'Sawed-Off']],
+  pack: [['m_backpack', 'Day Pack'], ['blackjack', 'Blackjack 50'], ['pilgrim', 'Pilgrim Pack'], ['santasack', 'Toy Sack']],
+  belt: [['pouchbelt', 'Pouch Tin Belt']],
+};
+// headwear that must sit above the brow so your real eyes are never covered
+const CLEAR_EYES = new Set(['m_crewcap', 'blackcap', 'm_beanie', 'm_boonie', 'm_fedora', 'm_pilot', 'm_miner', 'santahat', 'm_comtac', 'comtac4', 'sordin', 'm_headphone']);
+export const ITEMS = [];
+for (const [slot, list] of Object.entries(CATALOG)) for (const [id, name] of list) {
+  const it = ITEMS_RAW.find(i => i.id === id && i.slot === slot); if (!it) { console.warn('catalog: missing', slot, id); continue; }
+  ITEMS.push({ ...it, name, build() {
+    const b = it.build(); finishModel(b.obj);
+    if (SOFT_SLOTS.has(it.slot) && !NO_CONFORM.has(it.id) && !SANTA_RIGID.has(it.id) && !it.id.startsWith('m_') && !it.id.startsWith('k_')) conformSoft(b.obj, 0.01);
+    if (CLEAR_EYES.has(it.id)) { clearEyes(b.obj); if (b.obj.userData.onModelReady) b.obj.userData.onModelReady.push(() => clearEyes(b.obj)); }
+    return b;
+  } });
+}
+// Lift a piece of headwear until nothing of it hangs in front of the eyes.
+const BROW = () => FACE.eyeY + 0.2;
+function clearEyes(obj) {
+  obj.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  let need = 0;
+  obj.traverse(o => { if (!o.isMesh || o.userData.ignoreEyes) return; m.multiplyMatrices(inv, o.matrixWorld); const p = o.geometry.attributes.position, step = Math.max(1, Math.floor(p.count / 6000));
+    for (let i = 0; i < p.count; i += step) { v.fromBufferAttribute(p, i).applyMatrix4(m);
+      // in front of the face, between the cheekbones and below the brow line
+      if (v.z > 0.25 && Math.abs(v.x) < 0.48 && v.y > FACE.eyeY - 0.22 && v.y < BROW()) need = Math.max(need, BROW() - v.y); } });
+  if (need > 0 && need < 0.5) obj.position.y += need;
+  return need;
+}
 export const DEFAULT_OUTFIT = { hair: 'none', beard: 'none', stache: 'none', head: 'none', face: 'none', eyes: 'none', ears: 'none', neck: 'none', body: 'none', belt: 'none', kit: 'none', back: 'none', pack: 'none' };
