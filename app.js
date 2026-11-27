@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 import { buildTater, RealFace, CartoonFace, OneEuro, TOP, BONE_Y } from './tater.js';
-import { SLOTS, ITEMS, DEFAULT_OUTFIT, CUSTOM, CREDITS } from './wardrobe.js';
+import { SLOTS, ITEMS, DEFAULT_OUTFIT, CUSTOM, CREDITS, OUTFITS } from './wardrobe.js';
 import { initStreamAlerts } from './streamalerts.js';
 
 // ---------- Saved settings ----------
@@ -88,14 +88,15 @@ function equip(slot, id) {
 }
 const wardrobeEl = document.getElementById('wardrobeList');
 function renderWardrobe() {
-  wardrobeEl.innerHTML = SLOTS.map(s => `
+  wardrobeEl.innerHTML = `<div class="slot"><div class="slotName">Full outfits</div><div class="items">${OUTFITS.map((o, i) => `<button class="item" data-outfit="${i}">${o.name}</button>`).join('')}</div></div>` + SLOTS.map(s => `
     <div class="slot"><div class="slotName">${s.name}</div>
       <div class="items">
         <button class="item ${outfit[s.id] === 'none' ? 'on' : ''}" data-slot="${s.id}" data-id="none">None</button>
         ${ITEMS.filter(i => i.slot === s.id).map(i => `<button class="item ${outfit[s.id] === i.id ? 'on' : ''}" data-slot="${s.id}" data-id="${i.id}">${i.name}</button>`).join('')}
       </div></div>`).join('');
 }
-wardrobeEl.addEventListener('click', e => { const b = e.target.closest('button.item'); if (b) { equip(b.dataset.slot, b.dataset.id); b.blur(); } });
+wardrobeEl.addEventListener('click', e => { const b = e.target.closest('button.item'); if (!b) return;
+  if (b.dataset.outfit !== undefined) { const o = OUTFITS[+b.dataset.outfit].outfit; for (const s of SLOTS) equip(s.id, o[s.id] || 'none'); } else equip(b.dataset.slot, b.dataset.id); b.blur(); });
 for (const s of SLOTS) equip(s.id, outfit[s.id]);
 
 // ---------- Model credits (CC BY 4.0) ----------
@@ -308,6 +309,7 @@ const alerts = initStreamAlerts({
     if (kind === 'party') setTimeout(() => { if (spinT < 0) spinT = 0; }, 700);
   },
   openButton: document.getElementById('alertsBtn'),
+  builtins: OUTFITS,
 });
 
 addEventListener('keydown', e => {

@@ -63,7 +63,7 @@ const css = `
 #alertBanner.show { opacity: 1; transform: translate(-50%, 0); }
 `;
 
-export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, store, openButton }) {
+export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, store, openButton, builtins = [] }) {
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'alerts'; panel.className = 'panel hidden'; document.body.appendChild(panel);
   const banner = document.createElement('div'); banner.id = 'alertBanner'; document.body.appendChild(banner);
@@ -105,7 +105,7 @@ export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, st
       case 'outfit': return { outfit: randomOutfit(), label: 'a random fit' };
       case 'item': { const it = rand(ITEMS); return { outfit: { ...cur, [it.slot]: it.id }, label: it.name }; }
       case 'slot': { const list = inSlot(rule.arg || 'head'); if (!list.length) return null; const it = rand(list); return { outfit: { ...cur, [it.slot]: it.id }, label: it.name }; }
-      case 'preset': { const p = presets.find(p => p.name === rule.arg) || rand(presets); if (!p) return { outfit: randomOutfit(), label: 'a random fit' }; return { outfit: { ...cur, ...p.outfit }, label: p.name }; }
+      case 'preset': { const all = [...builtins, ...presets]; const p = all.find(p => p.name === rule.arg) || rand(all); if (!p) return { outfit: randomOutfit(), label: 'a random fit' }; return { outfit: { ...cur, ...p.outfit }, label: p.name }; }
       case 'viewer': { const it = pickFromMessage(ev.message) || rand(ITEMS); return { outfit: { ...cur, [it.slot]: it.id }, label: it.name }; }
       default: return null;
     }
@@ -209,7 +209,7 @@ export function initStreamAlerts({ ITEMS, SLOTS, getOutfit, setOutfit, react, st
   }
   function ruleArgHtml(r, i) {
     if (r.action === 'slot') return `<select data-i="${i}" data-k="arg">${SLOTS.map(s => `<option value="${s.id}" ${r.arg === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
-    if (r.action === 'preset') return presets.length ? `<select data-i="${i}" data-k="arg"><option value="">Any saved outfit</option>${presets.map(p => `<option ${r.arg === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '<span class="help">Save an outfit below first</span>';
+    if (r.action === 'preset') return (builtins.length + presets.length) ? `<select data-i="${i}" data-k="arg"><option value="">Any saved outfit</option>${[...builtins, ...presets].map(p => `<option ${r.arg === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '<span class="help">Save an outfit below first</span>';
     return '';
   }
   function render() {

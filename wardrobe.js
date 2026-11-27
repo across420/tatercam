@@ -826,8 +826,9 @@ function hairBase(accept, color, k = 1.012) {
 const HAIR = {
   brown: ['#3b2616', '#4a3020', '#2e1d10', '#5a3b24'], black: ['#141110', '#1d1915', '#0c0a09', '#2a2420'],
   blonde: ['#c9a45c', '#d8b977', '#b48d48', '#e2c88d'], ginger: ['#a5481c', '#b8582a', '#8c3a14', '#c86a35'],
-  grey: ['#9a9590', '#b5b0aa', '#7a7672', '#cfcac4'], dirty: ['#8a6a3c', '#a07d48', '#6f5230', '#b8955c']
+  grey: ['#9a9590', '#b5b0aa', '#7a7672', '#cfcac4'], white: ['#ffffff', '#fbfaf7', '#ffffff', '#f1eee8'], dirty: ['#8a6a3c', '#a07d48', '#6f5230', '#b8955c']
 };
+HAIR.white.rootK = 0.82;   // white beards shouldn't look dirty at the roots
 const pick = arr => arr[Math.floor(rnd() * arr.length)];
 const MOUTH = { rx: 0.24, ry: 0.14 };
 const inMouth = (x, y) => ((x / MOUTH.rx) ** 2 + ((y - FACE.mouthY) / MOUTH.ry) ** 2) < 1;
@@ -1386,7 +1387,7 @@ function furShells({ field, palette, layers = 28, droop = 0.6, comb = null, dens
     idx.push(a, b, a + 1, b, b + 1, a + 1);
   }
   const g = new THREE.Group(), meshes = [];
-  const root = new THREE.Color(palette[0]).multiplyScalar(0.45), tip = new THREE.Color(palette[palette.length - 1]);
+  const root = new THREE.Color(palette[0]).multiplyScalar(palette.rootK ?? 0.45), tip = new THREE.Color(palette[palette.length - 1]);
   const down = new THREE.Vector3(0, -1, 0), tmp = new THREE.Vector3(), c = new THREE.Color();
   for (let L = 0; L < layers; L++) {
     const t = (L + 1) / layers, pos = new Float32Array(base.length * 3), col = new Float32Array(base.length * 4);
@@ -1868,7 +1869,119 @@ export const SLOTS = [
   { id: 'eyes', name: 'Eyewear', anchor: 'head' }, { id: 'ears', name: 'Ears', anchor: 'head' },
   { id: 'neck', name: 'Neck', anchor: 'waist' }, { id: 'body', name: 'Body', anchor: 'waist' }, { id: 'belt', name: 'Belt', anchor: 'hip' }, { id: 'kit', name: 'Kit', anchor: 'waist' }, { id: 'back', name: 'Rifle / Back', anchor: 'waist' }, { id: 'pack', name: 'Backpack', anchor: 'waist' }
 ];
+
+// ======================= 🎅 SANTA =======================
+const velvetTex = color => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = color; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++) { const v = rnd(); g.fillStyle = v < 0.5 ? `rgba(0,0,0,${0.05 + v * 0.08})` : `rgba(255,255,255,${(v - 0.5) * 0.08})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
+}, [3, 3]);
+const furTex = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#f1eee8'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) { const x = rnd() * w, y = rnd() * h, r = 2 + rnd() * 7, v = rnd();
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, v < 0.6 ? 'rgba(255,255,255,0.9)' : 'rgba(200,194,184,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+}, [4, 2]);
+const santaRed = () => std(0xffffff, { map: velvetTex('#b3121b'), roughness: 0.85, side: THREE.DoubleSide });
+const santaFur = () => { const t = furTex(); return new THREE.MeshStandardMaterial({ color: 0xffffff, map: t, bumpMap: t, bumpScale: 0.04, roughness: 1 }); };
+// make a tube look fluffy: push every vertex in/out a little with noise
+function fluff(mesh, amt = 0.035, freq = 9) {
+  const g = mesh.geometry, p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = amt * (vnoise(x * freq, y * freq, z * freq) - 0.35 + 0.5 * vnoise(x * freq * 2.7 + 5, y * freq * 2.7, z * freq * 2.7));
+    p.setXYZ(i, x + n.getX(i) * k, y + n.getY(i) * k, z + n.getZ(i) * k); }
+  g.computeVertexNormals(); return mesh;
+}
+function pom(r, mat) { const geo = new THREE.SphereGeometry(r, 28, 20); const m = fluff(new THREE.Mesh(geo, mat), r * 0.28, 7 / r * 0.12); return m; }
+const SANTA = [
+  { id: 'santahat', slot: 'head', name: '🎅 Santa Hat (floppy)', build() {
+    const g = new THREE.Group(), red = santaRed(), fur = santaFur(), th = eyeTheta - 0.42;
+    g.add(shell(1.08, th, Object.assign(red.clone(), { side: THREE.DoubleSide })));
+    g.add(fluff(ring(1.14, th + 0.02, 0.12, fur), 0.05, 7));
+    // the floppy cone: a chain of tapered segments that bend with springs as you move
+    const base = new THREE.Group(); base.position.set(0, TOP - 0.05, -0.02); g.add(base);
+    const N = 5, segs = [], R0 = 0.5, L = 0.3; let parent = base;
+    for (let i = 0; i < N; i++) {
+      const r0 = R0 * (1 - i / N) ** 1.15 + 0.04, r1 = R0 * (1 - (i + 1) / N) ** 1.15 + 0.04;
+      const seg = new THREE.Group(); if (i) seg.position.y = L; parent.add(seg);
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L * 1.06, 32, 1, true), red); cone.position.y = L / 2; seg.add(cone);
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(r1, 24, 12), red); joint.position.y = L; seg.add(joint);
+      segs.push({ seg, sx: spring(42 - i * 4, 4.5), sz: spring(42 - i * 4, 4.5) }); parent = seg;
+    }
+    const ball = pom(0.14, fur); ball.position.y = L + 0.1; parent.add(ball);
+    // resting droop: flops back and to the right like a real Santa hat
+    const rest = [[-0.35, -0.25], [-0.45, -0.3], [-0.55, -0.3], [-0.5, -0.25], [-0.4, -0.2]];
+    return { obj: g, update(st) { segs.forEach((s, i) => {
+      s.seg.rotation.x = rest[i][0] + s.sx.step(st.dt, 0, (st.drot.x * 0.02 + st.kick * 0.12) * (1 + i * 0.5));
+      s.seg.rotation.z = rest[i][1] + s.sz.step(st.dt, 0, (st.drot.z * 0.02 + st.drot.y * 0.012) * (1 + i * 0.5));
+    }); } };
+  } },
+  { ...beardItem('santabeard', '🎅 Santa Beard (big & white)', 'white', { len: (p, az) => chinGrow(0.16, 0.42, 0.62)(p) * (1 - 0.15 * sstep(0.9, 1.9, Math.abs(az))), droop: 1.0, forward: 0.3, puff: 1.2, clump: 0.7, layers: 40 }), slot: 'beard' },
+  { ...stacheItem('santastache', '🎅 Santa Mustache (white)', 'white', (u, w) => soft(0.36 - 0.05 * sstep(0.06, 0.24, w) - Math.abs(u), 0.03) * soft(w - 0.05, 0.02) * soft(0.25 - w, 0.02), { len: 0.15, droop: 0.9, tips: true }), slot: 'stache' },
+  { id: 'santaspecs', slot: 'eyes', name: '🎅 Santa Spectacles', build() {
+    const g = new THREE.Group(), au = gold();
+    const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, roughness: 0.02, clearcoat: 1, depthWrite: false });
+    for (const x of [-FACE.eyeX, FACE.eyeX]) {
+      const holder = onFace(new THREE.Group(), x * 0.95, FACE.eyeY - 0.07, 0.08); g.add(holder);
+      const l = new THREE.Mesh(new THREE.CircleGeometry(0.15, 40), lensMat); l.renderOrder = 4; holder.add(l);
+      holder.add(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.013, 8, 40), au));
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.7, 8), au); arm.rotation.x = Math.PI / 2; arm.position.set(x > 0 ? 0.16 : -0.16, 0.03, -0.36); holder.add(arm);
+    }
+    const bridge = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.01, 8, 20, Math.PI), au); onFace(bridge, 0, FACE.eyeY - 0.04, 0.12); g.add(bridge);
+    return { obj: g, update() {} };
+  } },
+  { id: 'santacoat', slot: 'body', name: '🎅 Santa Suit', build() {
+    const g = new THREE.Group(), red = santaRed(), fur = santaFur();
+    const low = -1.3, high = NECK_Y - 0.04;
+    g.add(band(low, high, 0.07, red));
+    g.add(fluff(loop(low + 0.02, 0.1, 0.11, fur), 0.05, 7));          // fur hem
+    g.add(fluff(loop(high - 0.02, 0.08, 0.1, fur), 0.05, 7));         // fur collar
+    const pts = []; for (let i = 0; i <= 16; i++) { const y = high - 0.05 + (low + 0.08 - high + 0.05) * i / 16; pts.push(ringPoint(y, 0, 0.1)); }
+    const strip = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.085, 12), fur); strip.scale.z = 1; g.add(fluff(strip, 0.04, 8));
+    // big black belt with a gold buckle
+    const beltY = -0.82, leather = std(0x141210, { roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide });
+    g.add(band(beltY - 0.1, beltY + 0.1, 0.13, leather));
+    const front = ringPoint(beltY, 0, 0.2);
+    const buckle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 10, 4), gold()); buckle.rotation.z = Math.PI / 4; buckle.scale.set(1.15, 0.85, 1); buckle.position.copy(front); g.add(buckle);
+    const prong = new THREE.Mesh(RBox(0.03, 0.2, 0.03), gold()); prong.position.copy(front).add(new THREE.Vector3(0, 0, 0.02)); g.add(prong);
+    // little bell on the collar that jingles when you move
+    const bellPivot = new THREE.Group(); bellPivot.position.copy(ringPoint(high - 0.06, 0, 0.17)); g.add(bellPivot);
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.07, 18, 12), gold()); bell.position.y = -0.09; bellPivot.add(bell);
+    const bs = spring(90, 3);
+    return { obj: g, update(st) { bellPivot.rotation.z = bs.step(st.dt, 0, -st.drot.z * 0.06 - st.drot.y * 0.04 + st.kick * 0.5); } };
+  } },
+  { id: 'santasack', slot: 'pack', name: '🎅 Santa\'s Toy Sack', build() {
+    const g = new THREE.Group(), pivot = new THREE.Group(); g.add(pivot);
+    const burlap = std(0xffffff, { map: canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#8a1d1d'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(0,0,0,0.18)';
+      for (let i = 0; i < w; i += 4) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, h); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(w, i); c.stroke(); } }, [6, 6]), roughness: 1 });
+    // a lumpy sack hanging behind the right shoulder
+    const geo = new THREE.SphereGeometry(0.62, 40, 28), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const lump = 1 + 0.12 * (vnoise(x * 3 + 4, y * 3, z * 3) - 0.5) * 2 + 0.06 * (vnoise(x * 7, y * 7, z * 7 + 2) - 0.5) * 2;
+      const neck = y > 0.35 ? 1 - (y - 0.35) / 0.27 * 0.8 : 1;   // gathered at the top
+      p.setXYZ(i, x * lump * neck, y * 1.15, z * lump * neck * 0.8); }
+    geo.computeVertexNormals();
+    const sack = new THREE.Mesh(geo, burlap); pivot.add(sack);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 8, 24), std(0xd8c08a, { roughness: 1 })); tie.rotation.x = Math.PI / 2; tie.position.y = 0.6; pivot.add(tie);
+    // presents poking out of the top
+    const wrap = [[0x1f7a3a, 0xffd54a], [0x2457c5, 0xffffff], [0xf2f2f2, 0xc8102e]];
+    wrap.forEach(([c, rb], i) => { const b = new THREE.Group(); b.position.set((i - 1) * 0.13, 0.78 + (i % 2) * 0.05, (i % 2 ? 0.05 : -0.04)); b.rotation.set(0.2 * (i - 1), i, 0.3 * (1 - i)); pivot.add(b);
+      b.add(new THREE.Mesh(RBox(0.17, 0.17, 0.17), std(c, { roughness: 0.5 })));
+      b.add(new THREE.Mesh(RBox(0.04, 0.175, 0.175), std(rb, { roughness: 0.4 }))); b.add(new THREE.Mesh(RBox(0.175, 0.175, 0.04), std(rb, { roughness: 0.4 }))); });
+    pivot.position.set(0.32, NECK_Y - 0.55, ringPoint(NECK_Y - 0.55, Math.PI, 0).z - 0.45); pivot.rotation.set(-0.25, 0.3, -0.15);
+    // rope over the shoulder to the front
+    const rope = ribbon([new THREE.Vector3(0.32, NECK_Y + 0.05, ringPoint(NECK_Y, Math.PI, 0).z - 0.3), ringPoint(NECK_Y + 0.02, Math.PI - 0.6, 0.04), ringPoint(NECK_Y, 2.1, 0.05), ringPoint(NECK_Y - 0.12, 1.25, 0.05)], 0.06, std(0xd8c08a, { roughness: 1 }), 0.03);
+    g.add(rope); conformSoft(rope, 0.02);
+    const sx = spring(28, 3), sz = spring(28, 3);
+    return { obj: g, update(st) { pivot.rotation.x = -0.25 + sx.step(st.dt, 0, st.drot.x * 0.03 + st.kick * 0.25); pivot.rotation.z = -0.15 + sz.step(st.dt, 0, -st.drot.z * 0.03); } };
+  } },
+];
+// one-click full looks shown at the top of the wardrobe
+export const OUTFITS = [
+  { name: '🎅 Santa Claus', outfit: { hair: 'none', head: 'santahat', beard: 'santabeard', stache: 'santastache', eyes: 'santaspecs', body: 'santacoat', pack: 'santasack', face: 'none', ears: 'none', neck: 'none', belt: 'none', kit: 'none', back: 'none' } },
+];
+
 const ITEMS_RAW = [
+  ...SANTA,
   ...HAIRDOS2.map(i => ({ ...i, slot: 'hair' })), ...BEARDS2.map(i => ({ ...i, slot: 'beard' })), ...STACHES2.map(i => ({ ...i, slot: 'stache' })),
   ...[...MODEL_HEAD, ...MODEL_HEAD2, ...MIL_HEAD, ...TK_HEAD, ...LOGO_HEAD, ...HEAD].map(i => ({ ...i, slot: 'head' })), ...[...MODEL_FACE2, ...MIL_FACE, ...TK_FACE].map(i => ({ ...i, slot: 'face' })),
   ...[...MODEL_EYES, ...EYES, ...MIL_EYES, ...TK_EYES].map(i => ({ ...i, slot: 'eyes' })), ...[...MODEL_EARS, ...EARS, ...TK_EARS].map(i => ({ ...i, slot: 'ears' })),
@@ -1877,13 +1990,14 @@ const ITEMS_RAW = [
   ...[...MODEL_BACK, ...MODEL_GUNS2, ...MIL_BACK, ...TK_BACK].map(i => ({ ...i, slot: 'back' })), ...LOGO_BELT.map(i => ({ ...i, slot: 'belt' })),
   ...MODEL_KIT.map(i => ({ ...i, slot: 'kit' })), ...MODEL_PACK.map(i => ({ ...i, slot: 'pack' }))
 ];
-const SOFT_SLOTS = new Set(['head', 'face', 'eyes', 'ears', 'neck', 'body', 'belt']);   // kit/pack/guns are rigid
+const SOFT_SLOTS = new Set(['head', 'face', 'eyes', 'ears', 'neck', 'body', 'belt']);
+const SANTA_RIGID = new Set(['santahat', 'santaspecs']);   // kit/pack/guns are rigid
 const NO_CONFORM = new Set(['fishbowl']);
 const PACK_IDS = new Set(['pilgrim', 'blackjack', 'trizip', 'scav', 'radio']);
 for (const it of ITEMS_RAW) if (it.slot === 'back' && PACK_IDS.has(it.id)) it.slot = 'pack';
 export const ITEMS = ITEMS_RAW.map(it => ({ ...it, build() {
   const b = it.build(); finishModel(b.obj);
-  if (SOFT_SLOTS.has(it.slot) && !NO_CONFORM.has(it.id) && !it.id.startsWith('m_') && !it.id.startsWith('k_')) conformSoft(b.obj, 0.01);
+  if (SOFT_SLOTS.has(it.slot) && !NO_CONFORM.has(it.id) && !SANTA_RIGID.has(it.id) && !it.id.startsWith('m_') && !it.id.startsWith('k_')) conformSoft(b.obj, 0.01);
   return b;
 } }));
 export const DEFAULT_OUTFIT = { hair: 'none', beard: 'none', stache: 'none', head: 'none', face: 'none', eyes: 'none', ears: 'none', neck: 'none', body: 'none', belt: 'none', kit: 'none', back: 'none', pack: 'none' };
